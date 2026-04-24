@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.vehicle.mapper.VehicleMapper">
+
+    <resultMap id="BaseResultMap" type="com.vehicle.entity.Vehicle">
+        <id column="id" property="id"/>
+        <result column="plate_number" property="plateNumber"/>
+        <result column="vehicle_type" property="vehicleType"/>
+        <result column="brand" property="brand"/>
+        <result column="model" property="model"/>
+        <result column="color" property="color"/>
+        <result column="driver_name" property="driverName"/>
+        <result column="driver_phone" property="driverPhone"/>
+        <result column="status" property="status"/>
+        <result column="create_time" property="createTime"/>
+        <result column="update_time" property="updateTime"/>
+        <result column="deleted" property="deleted"/>
+    </resultMap>
+
+    <insert id="insert" parameterType="com.vehicle.entity.Vehicle"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO vehicle (plate_number, vehicle_type, brand, model, color,
+        driver_name, driver_phone, status)
+        VALUES (#{plateNumber}, #{vehicleType}, #{brand}, #{model}, #{color},
+        #{driverName}, #{driverPhone}, #{status})
+    </insert>
+
+    <update id="update" parameterType="com.vehicle.entity.Vehicle">
+        UPDATE vehicle
+        <set>
+            <if test="plateNumber != null">plate_number = #{plateNumber},</if>
+            <if test="vehicleType != null">vehicle_type = #{vehicleType},</if>
+            <if test="brand != null">brand = #{brand},</if>
+            <if test="model != null">model = #{model},</if>
+            <if test="color != null">color = #{color},</if>
+            <if test="driverName != null">driver_name = #{driverName},</if>
+            <if test="driverPhone != null">driver_phone = #{driverPhone},</if>
+            <if test="status != null">status = #{status},</if>
+        </set>
+        WHERE id = #{id} AND deleted = 0
+    </update>
+
+    <update id="deleteById">
+        UPDATE vehicle SET deleted = 1 WHERE id = #{id}
+    </update>
+
+    <update id="updateStatus">
+        UPDATE vehicle SET status = #{status} WHERE id = #{id} AND deleted = 0
+    </update>
+
+    <select id="selectById" resultMap="BaseResultMap">
+        SELECT * FROM vehicle WHERE id = #{id} AND deleted = 0
+    </select>
+
+    <select id="selectList" resultMap="BaseResultMap">
+        SELECT * FROM vehicle
+        WHERE deleted = 0
+        <if test="plateNumber != null and plateNumber != ''">
+            AND plate_number LIKE CONCAT('%', #{plateNumber}, '%')
+        </if>
+        <if test="status != null">
+            AND status = #{status}
+        </if>
+        ORDER BY id DESC
+    </select>
+
+    <select id="selectAll" resultMap="BaseResultMap">
+        SELECT * FROM vehicle WHERE deleted = 0 ORDER BY id DESC
+    </select>
+
+</mapper>

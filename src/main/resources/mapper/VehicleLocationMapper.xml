@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.vehicle.mapper.VehicleLocationMapper">
+
+    <resultMap id="BaseResultMap" type="com.vehicle.entity.VehicleLocation">
+        <id column="id" property="id"/>
+        <result column="vehicle_id" property="vehicleId"/>
+        <result column="longitude" property="longitude"/>
+        <result column="latitude" property="latitude"/>
+        <result column="speed" property="speed"/>
+        <result column="direction" property="direction"/>
+        <result column="location_time" property="locationTime"/>
+        <result column="create_time" property="createTime"/>
+    </resultMap>
+
+    <insert id="insert" parameterType="com.vehicle.entity.VehicleLocation">
+        INSERT INTO vehicle_location (vehicle_id, longitude, latitude, speed,
+        direction, location_time)
+        VALUES (#{vehicleId}, #{longitude}, #{latitude}, #{speed},
+        #{direction}, #{locationTime})
+    </insert>
+
+    <select id="selectLatestByVehicleId" resultMap="BaseResultMap">
+        SELECT * FROM vehicle_location
+        WHERE vehicle_id = #{vehicleId}
+        ORDER BY location_time DESC
+        LIMIT 1
+    </select>
+
+    <select id="selectHistory" resultMap="BaseResultMap">
+        SELECT * FROM vehicle_location
+        WHERE vehicle_id = #{vehicleId}
+        <if test="startTime != null and startTime != ''">
+            AND location_time >= #{startTime}
+        </if>
+        <if test="endTime != null and endTime != ''">
+            AND location_time &lt;= #{endTime}
+        </if>
+        ORDER BY location_time DESC
+    </select>
+
+    <select id="selectLatestAll" resultMap="BaseResultMap">
+        SELECT t1.* FROM vehicle_location t1
+        INNER JOIN (
+        SELECT vehicle_id, MAX(location_time) as max_time
+        FROM vehicle_location
+        GROUP BY vehicle_id
+        ) t2 ON t1.vehicle_id = t2.vehicle_id AND t1.location_time = t2.max_time
+    </select>
+
+</mapper>

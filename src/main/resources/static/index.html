@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>车辆监控平台</title>
+    <!-- 引入Vue2 -->
+    <script src="https://cdn.jsdelivr.net/npm/vue@2.7.14/dist/vue.js"></script>
+    <!-- 引入Element UI -->
+    <link rel="stylesheet" href="https://unpkg.com/element-ui/lib/theme-chalk/index.css">
+    <script src="https://unpkg.com/element-ui/lib/index.js"></script>
+    <!-- 引入axios -->
+    <script src="https://unpkg.com/axios/dist/axios.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #f0f2f5;
+        }
+        .app-container {
+            padding: 20px;
+        }
+        .header {
+            background-color: #409EFF;
+            color: white;
+            padding: 15px 20px;
+            font-size: 20px;
+            font-weight: bold;
+        }
+        .vehicle-card {
+            margin-bottom: 15px;
+        }
+        .online-dot {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            margin-right: 5px;
+        }
+        .online {
+            background-color: #67C23A;
+        }
+        .offline {
+            background-color: #909399;
+        }
+        .map-container {
+            height: 500px;
+            background-color: #f5f5f5;
+            border: 1px solid #dcdfe6;
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #909399;
+            font-size: 14px;
+        }
+        .alarm-unhandled {
+            color: #F56C6C;
+            font-weight: bold;
+        }
+        .alarm-handled {
+            color: #67C23A;
+        }
+        .speed-warning {
+            color: #E6A23C;
+        }
+        .stat-card {
+            text-align: center;
+            padding: 20px;
+        }
+        .stat-number {
+            font-size: 36px;
+            font-weight: bold;
+            color: #409EFF;
+        }
+    </style>
+</head>
+<body>
+<div id="app">
+    <div class="header">
+        🚗 车辆监控平台
+    </div>
+
+    <div class="app-container">
+        <!-- 统计卡片 -->
+        <el-row :gutter="20" style="margin-bottom: 20px;">
+            <el-col :span="6">
+                <el-card class="stat-card">
+                    <div class="stat-number">{{vehicles.length}}</div>
+                    <div>车辆总数</div>
+                </el-card>
+            </el-col>
+            <el-col :span="6">
+                <el-card class="stat-card">
+                    <div class="stat-number" style="color: #67C23A;">{{onlineCount}}</div>
+                    <div>在线车辆</div>
+                </el-card>
+            </el-col>
+            <el-col :span="6">
+                <el-card class="stat-card">
+                    <div class="stat-number" style="color: #F56C6C;">{{unhandledAlarmCount}}</div>
+                    <div>未处理告警</div>
+                </el-card>
+            </el-col>
+            <el-col :span="6">
+                <el-card class="stat-card">
+                    <div class="stat-number" style="color: #E6A23C;">{{speedingCount}}</div>
+                    <div>超速车辆</div>
+                </el-card>
+            </el-col>
+        </el-row>
+
+        <el-tabs v-model="activeTab" type="border-card">
+            <!-- 车辆监控大屏 -->
+            <el-tab-pane label="监控大屏" name="monitor">
+                <el-row :gutter="20">
+                    <el-col :span="14">
+                        <el-card>
+                            <div slot="header">
+                                <span>车辆实时位置</span>
+                                <el-button type="primary" size="mini" @click="refreshData"
+                                           style="float: right; margin-top: -5px;">
+                                    刷新
+                                </el-button>
+                            </div>
+                            <div class="map-container">
+                                <div v-if="vehicles.length === 0">
+                                    暂无车辆数据
+                                </div>
+                                <el-table v-else :data="vehicles" style="width: 100%;" max-height="500">
+                                    <el-table-column label="状态" width="60">
+                                        <template slot-scope="scope">
+                                            <span :class="['online-dot', scope.row.status === 1 ? 'online' : 'offline']"></span>
+                                        </template>
+                                    </el-table-column>
+                                    <el-table-column prop="plateNumber" label="车牌号" width="100"></el-table-column>
+                                    <el-table-column prop="driverName" label="驾驶员" width="80"></el-table-column>
+                                    <el-table-column label="位置" width="160">
+                                        <template slot-scope="scope">
+                                            {{scope.row.longitude ? scope.row.longitude.toFixed(4) + ', ' + scope.row.latitude.toFixed(4) : '暂无'}}
+                                        </template>
+                                    </el-table-column>
+                                    <el-table-column label="速度" width="80">
+                                        <template slot-scope="scope">
+                                                <span :class="{'speed-warning': scope.row.speed > 80}">
+                                                    {{scope.row.speedText || '0 km/h'}}
+                                                </span>
+                                        </template>
+                                    </el-table-column>
+                                    <el-table-column prop="directionText" label="方向" width="60"></el-table-column>
+                                    <el-table-column prop="locationTimeText" label="定位时间" width="100"></el-table-column>
+                                    <el-table-column label="操作" width="100">
+                                        <template slot-scope="scope">
+                                            <el-button type="text" size="small" @click="showHistory(scope.row)">
+                                                轨迹
+                                            </el-button>
+                                        </template>
+                                    </el-table-column>
+                                </el-table>
+                            </div>
+                        </el-card>
+                    </el-col>
+
+                    <el-col :span="10">
+                        <el-card>
+                            <div slot="header">
+                                <span>告警信息</span>
+                            </div>
+                            <div v-if="alarms.length === 0" style="text-align: center; color: #909399; padding: 50px 0;">
+                                暂无告警信息
+                            </div>
+                            <el-timeline v-else>
+                                <el-timeline-item
+                                        v-for="alarm in alarms.slice(0, 10)"
+                                        :key="alarm.id"
+                                        :timestamp="alarm.alarmTimeText"
+                                        :color="alarm.status === 0 ? '#F56C6C' : '#67C23A'"
+                                        placement="top">
+                                    <el-card>
+                                        <div>
+                                            <strong>{{alarm.plateNumber}}</strong>
+                                            <el-tag :type="alarm.status === 0 ? 'danger' : 'success'"
+                                                    size="mini" style="margin-left: 10px;">
+                                                {{alarm.statusText}}
+                                            </el-tag>
+                                        </div>
+                                        <div style="margin-top: 5px;">
+                                            <el-tag size="small">{{alarm.alarmTypeText}}</el-tag>
+                                            <span style="margin-left: 10px;">{{alarm.alarmContent || alarm.driverName}}</span>
+                                        </div>
+                                        <div v-if="alarm.status === 0" style="margin-top: 10px;">
+                                            <el-button type="primary" size="mini"
+                                                       @click="handleAlarm(alarm.id)">
+                                                处理
+                                            </el-button>
+                                        </div>
+                                    </el-card>
+                                </el-timeline-item>
+                            </el-timeline>
+                        </el-card>
+                    </el-col>
+                </el-row>
+            </el-tab-pane>
+
+            <!-- 车辆管理 -->
+            <el-tab-pane label="车辆管理" name="vehicle">
+                <el-card>
+                    <div slot="header">
+                        <el-row>
+                            <el-col :span="8">
+                                <el-input placeholder="搜索车牌号" v-model="searchPlateNumber"
+                                          size="small" @keyup.enter.native="searchVehicle">
+                                    <el-button slot="append" icon="el-icon-search" @click="searchVehicle"></el-button>
+                                </el-input>
+                            </el-col>
+                            <el-col :span="4" :offset="12" style="text-align: right;">
+                                <el-button type="primary" size="small" @click="showAddDialog">新增车辆</el-button>
+                            </el-col>
+                        </el-row>
+                    </div>
+
+                    <el-table :data="vehicles" border stripe style="width: 100%;">
+                        <el-table-column label="状态" width="80">
+                            <template slot-scope="scope">
+                                <el-tag :type="scope.row.status === 1 ? 'success' : 'info'" size="small">
+                                    {{scope.row.statusText}}
+                                </el-tag>
+                            </template>
+                        </el-table-column>
+                        <el-table-column prop="plateNumber" label="车牌号" width="120"></el-table-column>
+                        <el-table-column prop="vehicleType" label="车辆类型" width="100"></el-table-column>
+                        <el-table-column prop="brand" label="品牌" width="100"></el-table-column>
+                        <el-table-column prop="model" label="型号" width="120"></el-table-column>
+                        <el-table-column prop="color" label="颜色" width="80"></el-table-column>
+                        <el-table-column prop="driverName" label="驾驶员" width="100"></el-table-column>
+                        <el-table-column prop="driverPhone" label="联系电话" width="130"></el-table-column>
+                        <el-table-column label="操作" width="180" fixed="right">
+                            <template slot-scope="scope">
+                                <el-button type="text" size="small" @click="editVehicle(scope.row)">编辑</el-button>
+                                <el-button type="text" size="small"
+                                           @click="toggleStatus(scope.row)">
+                                    {{scope.row.status === 1 ? '下线' : '上线'}}
+                                </el-button>
+                                <el-button type="text" size="small" style="color: #F56C6C;"
+                                           @click="deleteVehicle(scope.row.id)">删除</el-button>
+                            </template>
+                        </el-table-column>
+                    </el-table>
+                </el-card>
+            </el-tab-pane>
+
+            <!-- 告警记录 -->
+            <el-tab-pane label="告警记录" name="alarm">
+                <el-card>
+                    <el-table :data="alarms" border stripe style="width: 100%;">
+                        <el-table-column prop="plateNumber" label="车牌号" width="120"></el-table-column>
+                        <el-table-column label="告警类型" width="120">
+                            <template slot-scope="scope">
+                                <el-tag type="warning" size="small">{{scope.row.alarmTypeText}}</el-tag>
+                            </template>
+                        </el-table-column>
+                        <el-table-column prop="alarmContent" label="告警内容"></el-table-column>
+                        <el-table-column prop="alarmTimeText" label="告警时间" width="160"></el-table-column>
+                        <el-table-column label="状态" width="100">
+                            <template slot-scope="scope">
+                                <el-tag :type="scope.row.status === 0 ? 'danger' : 'success'" size="small">
+                                    {{scope.row.statusText}}
+                                </el-tag>
+                            </template>
+                        </el-table-column>
+                        <el-table-column label="操作" width="100">
+                            <template slot-scope="scope">
+                                <el-button v-if="scope.row.status === 0"
+                                           type="text" size="small"
+                                           @click="handleAlarm(scope.row.id)">
+                                    处理
+                                </el-button>
+                            </template>
+                        </el-table-column>
+                    </el-table>
+                </el-card>
+            </el-tab-pane>
+        </el-tabs>
+
+        <!-- 历史轨迹对话框 -->
+        <el-dialog title="车辆轨迹" :visible.sync="historyDialogVisible" width="800px">
+            <div v-if="historyLocations.length === 0" style="text-align: center; padding: 50px; color: #909399;">
+                暂无轨迹数据
+            </div>
+            <el-timeline v-else>
+                <el-timeline-item
+                        v-for="loc in historyLocations"
+                        :key="loc.id"
+                        :timestamp="loc.locationTime"
+                        placement="top">
+                    <el-card>
+                        <div>
+                            经度: {{loc.longitude}} | 纬度: {{loc.latitude}}
+                        </div>
+                        <div>
+                            速度: {{loc.speed}} km/h | 方向: {{getDirectionText(loc.direction)}}
+                        </div>
+                    </el-card>
+                </el-timeline-item>
+            </el-timeline>
+        </el-dialog>
+
+        <!-- 新增/编辑车辆对话框 -->
+        <el-dialog :title="isEdit ? '编辑车辆' : '新增车辆'" :visible.sync="vehicleDialogVisible"
+                   width="500px">
+            <el-form :model="vehicleForm" label-width="100px">
+                <el-form-item label="车牌号" required>
+                    <el-input v-model="vehicleForm.plateNumber"></el-input>
+                </el-form-item>
+                <el-form-item label="车辆类型">
+                    <el-select v-model="vehicleForm.vehicleType" placeholder="请选择">
+                        <el-option label="轿车" value="轿车"></el-option>
+                        <el-option label="货车" value="货车"></el-option>
+                        <el-option label="客车" value="客车"></el-option>
+                        <el-option label="其他" value="其他"></el-option>
+                    </el-select>
+                </el-form-item>
+                <el-form-item label="品牌">
+                    <el-input v-model="vehicleForm.brand"></el-input>
+                </el-form-item>
+                <el-form-item label="型号">
+                    <el-input v-model="vehicleForm.model"></el-input>
+                </el-form-item>
+                <el-form-item label="颜色">
+                    <el-input v-model="vehicleForm.color"></el-input>
+                </el-form-item>
+                <el-form-item label="驾驶员">
+                    <el-input v-model="vehicleForm.driverName"></el-input>
+                </el-form-item>
+                <el-form-item label="联系电话">
+                    <el-input v-model="vehicleForm.driverPhone"></el-input>
+                </el-form-item>
+            </el-form>
+            <span slot="footer">
+                    <el-button @click="vehicleDialogVisible = false">取消</el-button>
+                    <el-button type="primary" @click="saveVehicle">保存</el-button>
+                </span>
+        </el-dialog>
+    </div>
+</div>
+
+<script>
+    // 创建Vue实例
+    new Vue({
+        el: '#app',
+        data: {
+            activeTab: 'monitor',
+            vehicles: [],
+            alarms: [],
+            historyLocations: [],
+            searchPlateNumber: '',
+            historyDialogVisible: false,
+            vehicleDialogVisible: false,
+            isEdit: false,
+            vehicleForm: {
+                id: null,
+                plateNumber: '',
+                vehicleType: '',
+                brand: '',
+                model: '',
+                color: '',
+                driverName: '',
+                driverPhone: ''
+            },
+            currentVehicleId: null,
+            timer: null
+        },
+        computed: {
+            onlineCount: function() {
+                return this.vehicles.filter(function(v) { return v.status === 1; }).length;
+            },
+            unhandledAlarmCount: function() {
+                return this.alarms.filter(function(a) { return a.status === 0; }).length;
+            },
+            speedingCount: function() {
+                return this.vehicles.filter(function(v) { return v.speed > 80; }).length;
+            }
+        },
+        created: function() {
+            this.loadData();
+            // 每30秒自动刷新
+            this.timer = setInterval(this.loadData, 30000);
+        },
+        beforeDestroy: function() {
+            clearInterval(this.timer);
+        },
+        methods: {
+            loadData: function() {
+                this.loadVehicles();
+                this.loadAlarms();
+            },
+            refreshData: function() {
+                this.loadData();
+                this.$message.success('刷新成功');
+            },
+            loadVehicles: function() {
+                var self = this;
+                axios.get('/api/vehicle/all-with-location').then(function(response) {
+                    if (response.data.code === 200) {
+                        self.vehicles = response.data.data;
+                    }
+                }).catch(function(error) {
+                    console.error('加载车辆数据失败:', error);
+                });
+            },
+            loadAlarms: function() {
+                var self = this;
+                axios.get('/api/alarm/unhandled').then(function(response) {
+                    if (response.data.code === 200) {
+                        self.alarms = response.data.data;
+                    }
+                }).catch(function(error) {
+                    console.error('加载告警数据失败:', error);
+                });
+            },
+            searchVehicle: function() {
+                var self = this;
+                var params = {};
+                if (this.searchPlateNumber) {
+                    params.plateNumber = this.searchPlateNumber;
+                }
+                axios.get('/api/vehicle/list', { params: params }).then(function(response) {
+                    if (response.data.code === 200) {
+                        self.vehicles = response.data.data;
+                    }
+                });
+            },
+            showHistory: function(vehicle) {
+                var self = this;
+                this.currentVehicleId = vehicle.id;
+                axios.get('/api/location/history/' + vehicle.id).then(function(response) {
+                    if (response.data.code === 200) {
+                        self.historyLocations = response.data.data;
+                        self.historyDialogVisible = true;
+                    }
+                }).catch(function() {
+                    self.$message.error('获取轨迹失败');
+                });
+            },
+            showAddDialog: function() {
+                this.isEdit = false;
+                this.vehicleForm = {
+                    id: null,
+                    plateNumber: '',
+                    vehicleType: '',
+                    brand: '',
+                    model: '',
+                    color: '',
+                    driverName: '',
+                    driverPhone: ''
+                };
+                this.vehicleDialogVisible = true;
+            },
+            editVehicle: function(vehicle) {
+                this.isEdit = true;
+                this.vehicleForm = {
+                    id: vehicle.id,
+                    plateNumber: vehicle.plateNumber,
+                    vehicleType: vehicle.vehicleType,
+                    brand: vehicle.brand,
+                    model: vehicle.model,
+                    color: vehicle.color,
+                    driverName: vehicle.driverName,
+                    driverPhone: vehicle.driverPhone
+                };
+                this.vehicleDialogVisible = true;
+            },
+            saveVehicle: function() {
+                var self = this;
+                if (!this.vehicleForm.plateNumber) {
+                    this.$message.warning('车牌号不能为空');
+                    return;
+                }
+                var url = this.isEdit ? '/api/vehicle/update' : '/api/vehicle/add';
+                var method = this.isEdit ? 'put' : 'post';
+
+                axios({
+                    method: method,
+                    url: url,
+                    data: this.vehicleForm
+                }).then(function(response) {
+                    if (response.data.code === 200) {
+                        self.$message.success(response.data.message);
+                        self.vehicleDialogVisible = false;
+                        self.loadVehicles();
+                    } else {
+                        self.$message.error(response.data.message);
+                    }
+                }).catch(function() {
+                    self.$message.error('操作失败');
+                });
+            },
+            deleteVehicle: function(id) {
+                var self = this;
+                this.$confirm('确定要删除该车辆吗？', '提示', {
+                    confirmButtonText: '确定',
+                    cancelButtonText: '取消',
+                    type: 'warning'
+                }).then(function() {
+                    axios.delete('/api/vehicle/delete/' + id).then(function(response) {
+                        if (response.data.code === 200) {
+                            self.$message.success('删除成功');
+                            self.loadVehicles();
+                        } else {
+                            self.$message.error(response.data.message);
+                        }
+                    });
+                }).catch(function() {});
+            },
+            toggleStatus: function(vehicle) {
+                var newStatus = vehicle.status === 1 ? 0 : 1;
+                var self = this;
+                axios.put('/api/vehicle/update', {
+                    id: vehicle.id,
+                    status: newStatus
+                }).then(function(response) {
+                    if (response.data.code === 200) {
+                        self.$message.success('状态更新成功');
+                        self.loadVehicles();
+                    }
+                });
+            },
+            handleAlarm: function(alarmId) {
+                var self = this;
+                axios.put('/api/alarm/handle/' + alarmId).then(function(response) {
+                    if (response.data.code === 200) {
+                        self.$message.success('告警已处理');
+                        self.loadAlarms();
+                    }
+                }).catch(function() {
+                    self.$message.error('处理失败');
+                });
+            },
+            getDirectionText: function(direction) {
+                if (!direction) return '未知';
+                if (direction >= 337.5 || direction < 22.5) return '北';
+                if (direction >= 22.5 && direction < 67.5) return '东北';
+                if (direction >= 67.5 && direction < 112.5) return '东';
+                if (direction >= 112.5 && direction < 157.5) return '东南';
+                if (direction >= 157.5 && direction < 202.5) return '南';
+                if (direction >= 202.5 && direction < 247.5) return '西南';
+                if (direction >= 247.5 && direction < 292.5) return '西';
+                return '西北';
+            }
+        }
+    });
+</script>
+</body>
+</html>

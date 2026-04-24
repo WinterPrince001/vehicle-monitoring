@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.vehicle.mapper.VehicleAlarmMapper">
+
+    <resultMap id="BaseResultMap" type="com.vehicle.entity.VehicleAlarm">
+        <id column="id" property="id"/>
+        <result column="vehicle_id" property="vehicleId"/>
+        <result column="alarm_type" property="alarmType"/>
+        <result column="alarm_content" property="alarmContent"/>
+        <result column="alarm_time" property="alarmTime"/>
+        <result column="status" property="status"/>
+        <result column="handle_time" property="handleTime"/>
+        <result column="create_time" property="createTime"/>
+    </resultMap>
+
+    <insert id="insert" parameterType="com.vehicle.entity.VehicleAlarm"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO vehicle_alarm (vehicle_id, alarm_type, alarm_content, alarm_time, status)
+        VALUES (#{vehicleId}, #{alarmType}, #{alarmContent}, #{alarmTime}, #{status})
+    </insert>
+
+    <update id="updateStatus">
+        UPDATE vehicle_alarm
+        SET status = #{status}, handle_time = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <select id="selectList" resultMap="BaseResultMap">
+        SELECT * FROM vehicle_alarm
+        WHERE 1=1
+        <if test="vehicleId != null">
+            AND vehicle_id = #{vehicleId}
+        </if>
+        <if test="alarmType != null and alarmType != ''">
+            AND alarm_type = #{alarmType}
+        </if>
+        <if test="status != null">
+            AND status = #{status}
+        </if>
+        ORDER BY alarm_time DESC
+    </select>
+
+    <select id="selectUnhandled" resultMap="BaseResultMap">
+        SELECT * FROM vehicle_alarm
+        WHERE status = 0
+        ORDER BY alarm_time DESC
+    </select>
+
+</mapper>
